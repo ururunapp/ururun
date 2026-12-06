@@ -40,11 +40,11 @@ function updateChallengeTrackBanner(){
  refreshIcons();
 }
 function cancelChallenge(){if(running||starting)return;activeChallengeId=null;updateChallengeTrackBanner();showScreen('events')}
-function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===id));window.scrollTo(0,0);if(id==='profile')renderReminderSettings();if(id==='ranking')loadCommunityRanking();if(id==='track')updateChallengeTrackBanner();if(id==='track')setTimeout(()=>{initMap();if(!running&&!starting)resetCurrentRoute();focusUserLocation()},80);updateActivityUI();render()}function homeStartAction(){if(!running&&!starting)activeChallengeId=null;showScreen('track');updateChallengeTrackBanner()}function chooseActivity(m){if(!running&&!starting)activeChallengeId=null;setMode(m);showScreen('track');updateChallengeTrackBanner()}function setMode(m){if(running)return;const lockedChallenge=events.find(e=>String(e.id)===String(activeChallengeId));if(lockedChallenge&&m!==lockedChallenge.modalidade)return;mode=m;$('selrun').classList.toggle('on',m==='Corrida');$('selwalk').classList.toggle('on',m==='Caminhada');$('selbike').classList.toggle('on',m==='Ciclismo');$('livepaceLabel').textContent=m==='Ciclismo'?'VELOCIDADE MÉDIA':m==='Caminhada'?'RITMO DE CAMINHADA':'RITMO DE CORRIDA';updateLive()}let goal=3,mode='Corrida';let ascent=0,descent=0,lastAltitude=null,maxSpeedKmh=0,currentSpeedKmh=0,movingSeconds=0,previousGpsTime=0;function changeGoal(n){if(running||activeChallengeId)return;goal=Math.max(1,Math.min(100,goal+n));$('goalval').textContent=goal}
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===id));window.scrollTo(0,0);if(id==='profile')renderReminderSettings();if(id==='ranking')loadCommunityRanking();if(id==='track')updateChallengeTrackBanner();if(id==='track')setTimeout(()=>{initMap();if(running)updateActivityRoute();else if(!starting)resetCurrentRoute();focusUserLocation()},80);updateActivityUI();render()}function homeStartAction(){if(!running&&!starting)activeChallengeId=null;showScreen('track');updateChallengeTrackBanner()}function chooseActivity(m){if(!running&&!starting)activeChallengeId=null;setMode(m);showScreen('track');updateChallengeTrackBanner()}function setMode(m){if(running)return;const lockedChallenge=events.find(e=>String(e.id)===String(activeChallengeId));if(lockedChallenge&&m!==lockedChallenge.modalidade)return;mode=m;$('selrun').classList.toggle('on',m==='Corrida');$('selwalk').classList.toggle('on',m==='Caminhada');$('selbike').classList.toggle('on',m==='Ciclismo');$('livepaceLabel').textContent=m==='Ciclismo'?'VELOCIDADE MÉDIA':m==='Caminhada'?'RITMO DE CAMINHADA':'RITMO DE CORRIDA';updateLive()}let goal=3,mode='Corrida';let ascent=0,descent=0,lastAltitude=null,maxSpeedKmh=0,currentSpeedKmh=0,movingSeconds=0,previousGpsTime=0;function changeGoal(n){if(running||activeChallengeId)return;goal=Math.max(1,Math.min(100,goal+n));$('goalval').textContent=goal}
 let map,routeLine,marker,hasCentered=false,watchId=null,running=false,paused=false,points=[],distance=0,elapsed=0,timer=null,lastTick=0,starting=false,countdownTimer=null,voiceHalf=false,voiceNear=false,lastAcceptedTime=0,activityStartedAt=0,activityElapsedBase=0;function initMap(){if(map){map.invalidateSize();return}if(typeof L==='undefined'){$('map').innerHTML='<div class="map-placeholder">Mapa indisponível sem conexão.</div>';return} $('map').innerHTML='';map=L.map('map',{zoomControl:false,scrollWheelZoom:false,touchZoom:false,dragging:false,doubleClickZoom:false,boxZoom:false,keyboard:false}).setView([-7.23,-44.55],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);routeLine=L.polyline([],{color:'#0130ff',weight:6}).addTo(map);L.control.zoom({position:'bottomright'}).addTo(map);map.invalidateSize()}
 function corresulRunnerIcon(){return L.divIcon({className:'corresul-runner-marker',html:'<span class="corresul-runner-badge" aria-label="Sua localização"><i class="fa-solid fa-person-running" aria-hidden="true"></i></span>',iconSize:[44,48],iconAnchor:[22,43]})}
 function centerActivityMap(){if(!map){initMap()}if(points.length){const p=points[points.length-1];map.setView([p.lat,p.lng],17,{animate:true});hasCentered=true;return}focusUserLocation()}
-function focusUserLocation(){if(!navigator.geolocation||!map)return;navigator.geolocation.getCurrentPosition(pos=>{if(!map)return;const lat=pos.coords.latitude,lng=pos.coords.longitude;if(!marker)marker=L.marker([lat,lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([lat,lng]);map.setView([lat,lng],17,{animate:true});hasCentered=true;$('gpsstatus').textContent='GPS ativo'},()=>{$('gpsstatus').textContent='Permita o GPS'},{enableHighAccuracy:true,maximumAge:0,timeout:12000})}function haversine(a,b){const r=6371,toRad=x=>x*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lng-a.lng);const q=Math.sin(dLat/2)**2+Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.atan2(Math.sqrt(q),Math.sqrt(1-q))}function formatTime(s){s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}function pace(){return mode==='Ciclismo'?speedText(elapsed,distance):paceText(elapsed,distance)}function speedText(seconds,km){if(km<.05||seconds<5)return '—';return (km*3600/seconds).toFixed(1).replace('.',',')+' km/h'}function paceText(seconds,km){if(km<.05||seconds<5)return '—';const total=Math.round(seconds/km);if(!Number.isFinite(total)||total<=0)return '—';return Math.floor(total/60)+"'"+String(total%60).padStart(2,'0')+'"'}function updateLive(){if(activeChallengeId&&typeof updateChallengeTrackBanner==='function')updateChallengeTrackBanner();renderSportDashboard();$('livekm').textContent=distance.toFixed(2).replace('.',',');$('livetime').textContent=formatTime(elapsed);$('livepace').textContent=pace();$('livecal').textContent=estimatedCalories(distance,mode);updateActivityUI()}function estimatedCalories(km,activity){return Math.max(0,Math.round(km*(activity==='Caminhada'?0.53:activity==='Ciclismo'?0.45:1)*(Number(data.weight)||70)))}let ururunVoice=null,ururunVoiceQueue=[],ururunLastKm=0,ururunLastMinute=0;
+function focusUserLocation(){if(!navigator.geolocation||!map||running)return;navigator.geolocation.getCurrentPosition(pos=>{if(!map||running)return;const lat=pos.coords.latitude,lng=pos.coords.longitude;if(!marker)marker=L.marker([lat,lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([lat,lng]);map.setView([lat,lng],17,{animate:true});hasCentered=true;$('gpsstatus').textContent='GPS ativo'},()=>{if(!running)$('gpsstatus').textContent='Permita o GPS'},{enableHighAccuracy:true,maximumAge:0,timeout:12000})}function haversine(a,b){const r=6371,toRad=x=>x*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lng-a.lng);const q=Math.sin(dLat/2)**2+Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.atan2(Math.sqrt(q),Math.sqrt(1-q))}function formatTime(s){s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}function pace(){return mode==='Ciclismo'?speedText(elapsed,distance):paceText(elapsed,distance)}function speedText(seconds,km){if(km<.05||seconds<5)return '—';return (km*3600/seconds).toFixed(1).replace('.',',')+' km/h'}function paceText(seconds,km){if(km<.05||seconds<5)return '—';const total=Math.round(seconds/km);if(!Number.isFinite(total)||total<=0)return '—';return Math.floor(total/60)+"'"+String(total%60).padStart(2,'0')+'"'}function updateLive(){if(activeChallengeId&&typeof updateChallengeTrackBanner==='function')updateChallengeTrackBanner();renderSportDashboard();$('livekm').textContent=distance.toFixed(2).replace('.',',');$('livetime').textContent=formatTime(elapsed);$('livepace').textContent=pace();$('livecal').textContent=estimatedCalories(distance,mode);updateActivityUI()}function estimatedCalories(km,activity){return Math.max(0,Math.round(km*(activity==='Caminhada'?0.53:activity==='Ciclismo'?0.45:1)*(Number(data.weight)||70)))}let ururunVoice=null,ururunVoiceQueue=[],ururunLastKm=0,ururunLastMinute=0;
 const routeVoiceToggle = $('voiceenabled');
 let routeVoiceGuestEnabled = false;
 let routeVoiceUserId = localStorage.getItem('uem_active_user') || '';
@@ -75,11 +75,84 @@ function chooseUrurunVoice(){
 function speakMotivation(message){if(!$('voiceenabled')?.checked||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return;try{speechSynthesis.resume();const speech=new SpeechSynthesisUtterance(message);speech.lang='pt-BR';speech.rate=.98;speech.pitch=1;speech.volume=1;const voice=chooseUrurunVoice();if(voice)speech.voice=voice;speech.onerror=e=>console.warn('Falha na narração:',e.error);speechSynthesis.cancel();speechSynthesis.speak(speech)}catch(e){console.warn('Narração indisponível',e)}}
 function testRouteVoice(){if(!('speechSynthesis' in window)){alert('Este navegador não oferece narração por voz.');return}if(!routeVoiceToggle.checked){alert('Ative a voz para ouvir o teste.');return}speakMotivation('Voz da URURUN ativada! Durante sua atividade, vou informar seu progresso e motivar você. Bora se movimentar!')}
 function announceRouteProgress(){if(!running||paused||!$('voiceenabled')?.checked)return;const km=Math.floor(distance);if(km>ururunLastKm&&km>0){ururunLastKm=km;speakMotivation('Parabéns! Você completou '+km+(km===1?' quilômetro':' quilômetros')+'. Seu tempo é '+Math.floor(elapsed/60)+' minutos. Continue firme!');return}const minutes=Math.floor(elapsed/60);if(minutes>0&&minutes%10===0&&minutes!==ururunLastMinute){ururunLastMinute=minutes;speakMotivation('Você está há '+minutes+' minutos em movimento. Já percorreu '+distance.toFixed(1).replace('.',',')+' quilômetros. Continue no seu ritmo!')}}
-function checkMilestones(){if(goal<=0)return;if(!voiceHalf&&distance>=goal*.5){voiceHalf=true;speakMotivation('Muito bem! Você já completou metade do seu objetivo. Continue firme, você está indo muito bem!')}if(!voiceNear&&distance>=goal*.9){voiceNear=true;speakMotivation('Falta muito pouco! Você já percorreu noventa por cento da sua meta. Vamos terminar com força!')}}function onPosition(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,alt:Number.isFinite(pos.coords.altitude)?pos.coords.altitude:null,altAcc:pos.coords.altitudeAccuracy};$('gpsstatus').textContent='● GPS ativo';if(map){if(!marker)marker=L.marker([p.lat,p.lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([p.lat,p.lng]);if(!hasCentered){map.setView([p.lat,p.lng],17);hasCentered=true}else if(running&&!paused){map.panTo([p.lat,p.lng],{animate:true})}}if(!running||paused||p.acc>(mode==='Ciclismo'?55:mode==='Caminhada'?30:40))return;const prev=points[points.length-1];if(prev){const d=haversine(prev,p);const now=pos.timestamp||Date.now();const delta=(now-lastAcceptedTime)/1000;if(d<(mode==='Ciclismo'?.012:mode==='Caminhada'?.003:.006)||delta<=0||d/delta*3600>(mode==='Ciclismo'?85:mode==='Caminhada'?16:35))return;const speed=d/delta*3600;currentSpeedKmh=speed;maxSpeedKmh=Math.max(maxSpeedKmh,speed);if(speed>(mode==='Ciclismo'?3:1)){movingSeconds+=delta}distance+=d}if(p.alt!==null&&Number.isFinite(p.altAcc)&&p.altAcc<=20){if(lastAltitude!==null){const diff=p.alt-lastAltitude;if(Math.abs(diff)>=3){if(diff>0)ascent+=diff;else descent-=diff;lastAltitude=p.alt}}else lastAltitude=p.alt}points.push(p);lastAcceptedTime=pos.timestamp||Date.now();if(routeLine)routeLine.setLatLngs(points.map(q=>[q.lat,q.lng]));checkMilestones();announceRouteProgress();updateLive()}function onGpsError(err){$('gpsstatus').textContent='GPS indisponível';if(running)openModal('<h2>Localização indisponível</h2><p class="eventdetail">Confira se a localização está ativada e se o site está aberto por HTTPS ou localhost. O cronômetro continuará funcionando, mas sem GPS a distância não será medida.</p><button class="bigbtn" onclick="closeModal()">Entendi</button>')}
-function resetCurrentRoute(){ascent=0;descent=0;lastAltitude=null;maxSpeedKmh=0;currentSpeedKmh=0;movingSeconds=0;previousGpsTime=0;points=[];distance=0;elapsed=0;lastAcceptedTime=0;activityStartedAt=0;activityElapsedBase=0;try{localStorage.removeItem("corresul_active_clock")}catch(e){}voiceHalf=false;voiceNear=false;ururunLastKm=0;ururunLastMinute=0;hasCentered=false;if(routeLine)routeLine.setLatLngs([]);if(marker&&map){map.removeLayer(marker);marker=null}updateLive();focusUserLocation()}
-function startRun(){if(running||starting)return;if(!navigator.geolocation){alert('Seu navegador não oferece geolocalização.');return}initMap();starting=true;resetCurrentRoute();$('startcontrols').classList.add('hide');$('countdown').classList.remove('hide');let count=5;$('countnumber').textContent=count;speakCountdown(count);countdownTimer=setInterval(()=>{count--;if(count>0){$('countnumber').textContent=count;speakCountdown(count);return}clearInterval(countdownTimer);countdownTimer=null;$('countnumber').textContent='VAI!';speakCountdown(0);setTimeout(()=>{$('countdown').classList.add('hide');starting=false;beginTracking()},450)},1000)}
-function beginTracking(){running=true;paused=false;updateActivityUI();$('activecontrols').classList.remove('hide');$('pausebtn').innerHTML='<i data-lucide="pause"></i> PAUSAR';activityStartedAt=Date.now();activityElapsedBase=elapsed;lastTick=Date.now();persistActivityClock();speakMotivation('Vamos lá! '+(mode==='Ciclismo'?'Pedal':mode==='Caminhada'?'Caminhada':'Corrida')+' iniciada. Seu objetivo é percorrer '+goal+' '+(goal===1?'quilômetro':'quilômetros')+'.');timer=setInterval(()=>{syncActivityClock();announceRouteProgress();updateLive()},250);watchId=navigator.geolocation.watchPosition(onPosition,onGpsError,{enableHighAccuracy:true,maximumAge:0,timeout:15000});updateLive()}
-function togglePause(){syncActivityClock();paused=!paused;if(!paused){activityStartedAt=Date.now();activityElapsedBase=elapsed}persistActivityClock();updateActivityUI();lastTick=Date.now();$('pausebtn').innerHTML=paused?'<i data-lucide="play"></i> RETOMAR':'<i data-lucide="pause"></i> PAUSAR'}function finishRun(){if(!running)return;syncActivityClock();try{localStorage.removeItem('corresul_active_clock')}catch(e){}clearInterval(timer);if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;running=false;paused=false;updateActivityUI();$('activecontrols').classList.add('hide');$('startcontrols').classList.remove('hide');let run={id:Date.now(),mode,km:distance,seconds:Math.round(elapsed),calories:estimatedCalories(distance,mode),date:new Date().toISOString(),locality:data.locality||'',route:points.map(p=>[p.lat,p.lng]),challengeId:activeChallengeId||null,ascent:Math.round(ascent),descent:Math.round(descent),elevationMeasured:lastAltitude!==null,maxSpeedKmh:+maxSpeedKmh.toFixed(1),movingSeconds:Math.round(movingSeconds),sportNotes:{}};data.runs.unshift(run);save();render();syncAccountActivities().catch(e=>console.warn('Histórico pendente:',e));updateChallengeTrackBanner();if(sessionToken&&run.seconds>0){api({action:'updatePerformance',token:sessionToken,performance:dailyPerformance(run.mode)}).then(()=>loadCommunityRanking()).catch(e=>console.warn('Atividade não sincronizada:',e))}showFinishSponsorWithRefresh(run);celebrateActivityFinish()}function showResult(r){if(!r)return;openModal(`<div class="result-head"><span class="eyebrow">ATIVIDADE CONCLUÍDA</span><h2>${escapeHtml(r.mode)} • ${Number(r.km).toFixed(2).replace('.',',')} km</h2><p>${formatTime(r.seconds)} de duração • ${r.calories??estimatedCalories(r.km,r.mode)} kcal estimadas</p></div>${sportMetricsHtml(r)}<div class="result-actions"><button class="bigbtn" onclick="openPhotoComposer(${r.id})"><i data-lucide="image"></i> Compartilhar conquista</button><button class="bigbtn dark" onclick="closeModal();showScreen('progress')"><i data-lucide="chart-no-axes-column-increasing"></i> Ver progresso completo</button></div>`);refreshIcons()}
+function checkMilestones(){if(goal<=0)return;if(!voiceHalf&&distance>=goal*.5){voiceHalf=true;speakMotivation('Muito bem! Você já completou metade do seu objetivo. Continue firme, você está indo muito bem!')}if(!voiceNear&&distance>=goal*.9){voiceNear=true;speakMotivation('Falta muito pouco! Você já percorreu noventa por cento da sua meta. Vamos terminar com força!')}}function onPosition(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,alt:Number.isFinite(pos.coords.altitude)?pos.coords.altitude:null,altAcc:pos.coords.altitudeAccuracy};$('gpsstatus').textContent='● GPS ativo';if(map){if(!marker)marker=L.marker([p.lat,p.lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([p.lat,p.lng]);if(!hasCentered){map.setView([p.lat,p.lng],17);hasCentered=true}else if(running&&!paused){map.panTo([p.lat,p.lng],{animate:true})}}if(!running||paused||p.acc>(mode==='Ciclismo'?55:mode==='Caminhada'?30:40))return;const previous=points[points.length-1];
+const now=pos.timestamp||Date.now();
+if(previous&&now<=lastAcceptedTime)return;
+p.breakBefore=Boolean(previous&&(routeBreakPending||now-lastAcceptedTime>30000));
+if(p.breakBefore){lastAltitude=null;currentSpeedKmh=0}
+const prev=p.breakBefore?null:previous;
+if(prev){const d=haversine(prev,p);const delta=(now-lastAcceptedTime)/1000;if(d<(mode==='Ciclismo'?.012:mode==='Caminhada'?.003:.006)||delta<=0||d/delta*3600>(mode==='Ciclismo'?85:mode==='Caminhada'?16:35))return;const speed=d/delta*3600;currentSpeedKmh=speed;maxSpeedKmh=Math.max(maxSpeedKmh,speed);if(speed>(mode==='Ciclismo'?3:1)){movingSeconds+=delta}distance+=d}if(p.alt!==null&&Number.isFinite(p.altAcc)&&p.altAcc<=20){if(lastAltitude!==null){const diff=p.alt-lastAltitude;if(Math.abs(diff)>=3){if(diff>0)ascent+=diff;else descent-=diff;lastAltitude=p.alt}}else lastAltitude=p.alt}points.push(p);routeBreakPending=false;lastAcceptedTime=now;
+if(Date.now()-lastActivityCheckpoint>=2000||points.length===1||p.breakBefore)persistActivityClock();
+if(!document.hidden){
+ if(p.breakBefore)$('activityBackgroundStatus').textContent='GPS retomado. O trecho sem localização ficou em branco no mapa.';
+ updateActivityRoute();checkMilestones();announceRouteProgress();updateLive()
+}}function onGpsError(error){
+ if(!running||paused)return;
+ $('gpsstatus').textContent=error.code===1?'Permita o GPS':'GPS aguardando sinal';
+ if(error.code===1)stopActivityGps();
+}
+function resetCurrentRoute(){ascent=0;descent=0;lastAltitude=null;maxSpeedKmh=0;currentSpeedKmh=0;movingSeconds=0;previousGpsTime=0;points=[];distance=0;elapsed=0;lastAcceptedTime=0;activityStartedAt=0;activityElapsedBase=0;routeBreakPending=false;lastActivityCheckpoint=0;voiceHalf=false;voiceNear=false;ururunLastKm=0;ururunLastMinute=0;hasCentered=false;if(routeLine)routeLine.setLatLngs([]);if(marker&&map){map.removeLayer(marker);marker=null}updateLive();focusUserLocation()}
+function startRun(){
+ if(running||starting)return;
+ if(!navigator.geolocation){alert('Seu navegador não oferece geolocalização.');return}
+ initMap();
+ starting=true;
+ resetCurrentRoute();
+ $('startcontrols').classList.add('hide');
+ $('countdown').classList.remove('hide');
+ activityCountdownEnd=Date.now()+5000;
+ let announced=5;
+ $('countnumber').textContent=announced;
+ speakCountdown(announced);
+ countdownTimer=setInterval(()=>{
+  const count=Math.max(0,Math.ceil((activityCountdownEnd-Date.now())/1000));
+  if(count===announced)return;
+  announced=count;
+  if(count>0){$('countnumber').textContent=count;if(!document.hidden)speakCountdown(count);return}
+  clearInterval(countdownTimer);
+  countdownTimer=null;
+  $('countnumber').textContent='VAI!';
+  if(!document.hidden)speakCountdown(0);
+  activityStartTimeout=setTimeout(()=>{
+   activityStartTimeout=null;
+   $('countdown').classList.add('hide');
+   starting=false;
+   beginTracking();
+  },450);
+ },100);
+}
+function beginTracking(){
+ running=true;
+ paused=false;
+ activityId=Date.now();
+ activityOwner=currentActivityOwner();
+ activityStartedAt=activityCountdownEnd ? Math.min(activityId,activityCountdownEnd+450) : activityId;
+ activityCountdownEnd=0;
+ activityElapsedBase=elapsed;
+ setActivityControls();
+ persistActivityClock();
+ startActivityTracking();
+ speakMotivation('Vamos lá! '+(mode==='Ciclismo'?'Pedal':mode==='Caminhada'?'Caminhada':'Corrida')+' iniciada. Seu objetivo é percorrer '+goal+' '+(goal===1?'quilômetro':'quilômetros')+'.');
+}
+function togglePause(){
+ if(!running)return;
+ syncActivityClock();
+ paused=!paused;
+ if(paused){
+  stopActivityGps();
+  releaseActivityWakeLock();
+  $('gpsstatus').textContent='GPS pausado';
+ }else{
+  activityStartedAt=Date.now();
+  activityElapsedBase=elapsed;
+  routeBreakPending=true;
+  startActivityGps();
+  requestActivityWakeLock();
+ }
+ persistActivityClock();
+ setActivityControls();
+}
+function finishRun(){if(!running)return;syncActivityClock();stopActivityTracking();updateActivityUI();$('activecontrols').classList.add('hide');$('startcontrols').classList.remove('hide');let run={id:activityId,mode,km:distance,seconds:Math.round(elapsed),calories:estimatedCalories(distance,mode),date:new Date().toISOString(),locality:data.locality||'',route:points.map(p=>[p.lat,p.lng]),routeBreaks:activityRouteBreaks(),challengeId:activeChallengeId||null,ascent:Math.round(ascent),descent:Math.round(descent),elevationMeasured:lastAltitude!==null,maxSpeedKmh:+maxSpeedKmh.toFixed(1),movingSeconds:Math.round(movingSeconds),sportNotes:{}};data.runs.unshift(run);save();clearActivityCheckpoint();render();syncAccountActivities().catch(e=>console.warn('Histórico pendente:',e));updateChallengeTrackBanner();if(sessionToken&&run.seconds>0){api({action:'updatePerformance',token:sessionToken,performance:dailyPerformance(run.mode)}).then(()=>loadCommunityRanking()).catch(e=>console.warn('Atividade não sincronizada:',e))}showFinishSponsorWithRefresh(run);celebrateActivityFinish()}function showResult(r){if(!r)return;openModal(`<div class="result-head"><span class="eyebrow">ATIVIDADE CONCLUÍDA</span><h2>${escapeHtml(r.mode)} • ${Number(r.km).toFixed(2).replace('.',',')} km</h2><p>${formatTime(r.seconds)} de duração • ${r.calories??estimatedCalories(r.km,r.mode)} kcal estimadas</p></div>${sportMetricsHtml(r)}<div class="result-actions"><button class="bigbtn" onclick="openPhotoComposer(${r.id})"><i data-lucide="image"></i> Compartilhar conquista</button><button class="bigbtn dark" onclick="closeModal();showScreen('progress')"><i data-lucide="chart-no-axes-column-increasing"></i> Ver progresso completo</button></div>`);refreshIcons()}
 function sportMetrics(r){const km=Number(r.km)||0,s=Number(r.seconds)||0;const fmt=n=>Number(n).toFixed(1).replace('.',',');const stats=[['Distância',fmt(km)+' km'],['Tempo total',formatTime(s)],['Tempo em movimento',r.movingSeconds!=null?formatTime(r.movingSeconds):'—'],['Ritmo médio',paceText(s,km)+'/km'],['Velocidade média',speedText(s,km)]];if(r.mode==='Ciclismo'){stats.splice(3,1);stats.push(['Velocidade máxima',r.maxSpeedKmh?fmt(r.maxSpeedKmh)+' km/h':'—']);stats.push(['Tipo de pedal',escapeHtml(r.sportNotes?.bikeType||'Não informado')])}else if(r.mode==='Corrida'){stats.push(['Tipo de treino',escapeHtml(r.sportNotes?.workout||'Não informado')])}else{stats.push(['Intensidade',escapeHtml(r.sportNotes?.intensity||'Não informada')])}stats.push(['Ganho de elevação',r.elevationMeasured?Math.round(r.ascent||0)+' m':'Não disponível']);stats.push(['Perda de elevação',r.elevationMeasured?Math.round(r.descent||0)+' m':'Não disponível']);stats.push(['Calorias estimadas',String(r.calories??estimatedCalories(km,r.mode))+' kcal']);if(r.sportNotes?.effort)stats.push(['Esforço percebido',escapeHtml(r.sportNotes.effort)+'/10']);if(r.sportNotes?.terrain)stats.push(['Terreno',escapeHtml(r.sportNotes.terrain)]);return stats}
 function sportMetricsHtml(r){return '<div class="sport-metric-grid">'+sportMetrics(r).map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'}
 function renderSportDashboard(){const el=$('sportDashboard');if(!el)return;const km=distance,secs=elapsed;const fields=mode==='Ciclismo'?[['Velocidade atual',currentSpeedKmh?currentSpeedKmh.toFixed(1).replace('.',',')+' km/h':'—'],['Velocidade máxima',maxSpeedKmh?maxSpeedKmh.toFixed(1).replace('.',',')+' km/h':'—'],['Tempo em movimento',formatTime(movingSeconds)],['Ganho de elevação',lastAltitude!==null?Math.round(ascent)+' m':'—']]:mode==='Corrida'?[['Pace médio',paceText(secs,km)+'/km'],['Velocidade média',speedText(secs,km)],['Tempo em movimento',formatTime(movingSeconds)],['Ganho de elevação',lastAltitude!==null?Math.round(ascent)+' m':'—']]:[['Ritmo médio',paceText(secs,km)+'/km'],['Velocidade média',speedText(secs,km)],['Tempo em movimento',formatTime(movingSeconds)],['Ganho de elevação',lastAltitude!==null?Math.round(ascent)+' m':'—']];el.innerHTML='<div class="sport-dashboard-title">'+(mode==='Ciclismo'?'DADOS DO PEDAL':mode==='Corrida'?'DADOS DA CORRIDA':'DADOS DA CAMINHADA')+'</div><div class="sport-metric-grid">'+fields.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><p class="sport-dashboard-note">Altimetria disponível somente com sinal de altitude adequado. O GPS pode variar conforme o ambiente.</p>'}
@@ -101,11 +174,12 @@ function routeCoordinates(route,width,height,pad=28){
  const ox=(width-spanX*scale)/2,oy=(height-spanY*scale)/2;
  return coords.map(p=>({x:ox+(p.x-xmin)*scale,y:oy+(p.y-ymin)*scale}));
 }
-function drawRouteOnCanvas(c,route,x,y,w,h,transparent=false){
+function drawRouteOnCanvas(c,route,x,y,w,h,transparent=false,routeBreaks=[]){
  const pts=routeCoordinates(route,w,h,36);
+ const breaks=new Set(routeBreaks);
  if(!pts.length)return false;
  c.save();c.translate(x,y);c.lineCap='round';c.lineJoin='round';
- c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
+ c.beginPath();pts.forEach((p,i)=>i&&!breaks.has(i)?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
  c.strokeStyle=transparent?'rgba(0,0,0,.9)':'rgba(0,0,0,.55)';c.lineWidth=24;c.stroke();
  c.strokeStyle='#e1fb0d';c.lineWidth=13;c.stroke();
  for(const [p,color] of [[pts[0],'#fff'],[pts[pts.length-1],'#e1fb0d']]){c.beginPath();c.arc(p.x,p.y,13,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle='#07164d';c.lineWidth=4;c.stroke()}
@@ -114,7 +188,8 @@ function drawRouteOnCanvas(c,route,x,y,w,h,transparent=false){
 function routePreviewHtml(r){
  const pts=routeCoordinates(r.route,310,150,15);
  if(!pts.length)return '<p class="route-empty">Percurso não disponível: GPS insuficiente nesta atividade.</p>';
- const path=pts.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');
+ const breaks=new Set(r.routeBreaks);
+ const path=pts.map((p,i)=>(i&&!breaks.has(i)?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');
  return `<div class="route-preview"><div class="route-caption">SEU PERCURSO GPS</div><svg viewBox="0 0 310 150" role="img" aria-label="Traçado do percurso da atividade"><path d="${path}" stroke="#e1fb0d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${pts[0].x}" cy="${pts[0].y}" r="6" fill="white"/><circle cx="${pts[pts.length-1].x}" cy="${pts[pts.length-1].y}" r="6" fill="#e1fb0d"/></svg></div>`;
 }
 
@@ -199,7 +274,7 @@ function drawAchievementOverlay(ctx, run, logo){
  const day = new Date(run.date).toLocaleDateString('pt-BR', {weekday:'long'}).toUpperCase();
  ctx.fillText(run.mode.toUpperCase() + '  /  ' + day, 86, 205, 520);
 
- drawRouteOnCanvas(ctx, run.route, 600, 1030, 410, 308, true);
+ drawRouteOnCanvas(ctx, run.route, 600, 1030, 410, 308, true, run.routeBreaks);
 
  ctx.fillStyle = accent;
  ctx.font = '900 34px Arial';
@@ -299,7 +374,7 @@ const contactConfig={whatsapp:'',about:'',social:''};
 function openSupport(){if(contactConfig.whatsapp){window.open('https://wa.me/'+contactConfig.whatsapp.replace(/\D/g,''),'_blank','noopener')}else openModal('<h2>Suporte</h2><p class="eventdetail">O WhatsApp de suporte ainda não foi configurado. Tente novamente mais tarde.</p><button class="bigbtn" onclick="closeModal()">Entendi</button>')}
 function openExternalSetting(type){const url=contactConfig[type];if(url){window.open(url,'_blank','noopener,noreferrer')}else openModal('<h2>'+ (type==='about'?'Sobre nós':'Redes sociais')+'</h2><p class="eventdetail">O link oficial ainda não foi cadastrado. Configure o endereço no arquivo script.js.</p><button class="bigbtn" onclick="closeModal()">Fechar</button>')}
 function confirmDeleteAccount(){openModal('<h2>Excluir minha conta definitivamente?</h2><p class="eventdetail">Seu perfil e seus dados vinculados à conta serão excluídos, incluindo sessões e lembretes. Esta ação não pode ser desfeita.</p><button class="bigbtn dark" onclick="closeModal()">Cancelar</button><button class="bigbtn danger-button" onclick="deleteLocalAccount()">Excluir minha conta</button>')}
-async function deleteLocalAccount(){const btn=document.querySelector('.danger-button');if(btn){btn.disabled=true;btn.textContent='Excluindo conta...'}try{if(!sessionToken)throw Error('Sessão inválida.');await api({action:'deleteAccount',token:sessionToken});if(routeVoiceUserId)localStorage.removeItem('ururun_voice_'+routeVoiceUserId);loadRouteVoicePreference('');sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem(KEY);localStorage.removeItem('uem_active_user');if(running){clearInterval(timer);if(watchId!==null)navigator.geolocation.clearWatch(watchId);running=false;watchId=null}data={name:'Corredor de Uruçuí',runs:[]};closeModal();showScreen('home');authOpen()}catch(e){alert('Não foi possível excluir sua conta agora. Tente novamente.');if(btn){btn.disabled=false;btn.textContent='Excluir minha conta'}}}
+async function deleteLocalAccount(){const btn=document.querySelector('.danger-button');if(btn){btn.disabled=true;btn.textContent='Excluindo conta...'}try{if(!sessionToken)throw Error('Sessão inválida.');await api({action:'deleteAccount',token:sessionToken});leaveActivity();clearActivityCheckpoint(currentActivityOwner());if(routeVoiceUserId)localStorage.removeItem('ururun_voice_'+routeVoiceUserId);loadRouteVoicePreference('');sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem(KEY);localStorage.removeItem('uem_active_user');data={name:'Corredor de Uruçuí',runs:[]};closeModal();showScreen('home');authOpen()}catch(e){alert('Não foi possível excluir sua conta agora. Tente novamente.');if(btn){btn.disabled=false;btn.textContent='Excluir minha conta'}}}
 
 // Banners da comunidade: somente anúncios publicados no Dashboard.
 const leaderboardAds=[];
@@ -455,7 +530,7 @@ function normalizeActivity(r){if(!r||!Number.isFinite(Number(r.km))||!Number.isF
 function mergeActivityLists(server,local){const map=new Map();for(const r of [...(Array.isArray(server)?server:[]),...(Array.isArray(local)?local:[])]){const a=normalizeActivity(r);if(a)map.set(String(a.id),{...(map.get(String(a.id))||{}),...a})}return [...map.values()].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));}
 async function syncAccountActivities(){if(!sessionToken)return;if(activitySyncBusy)return activitySyncBusy;const userId=localStorage.getItem('uem_active_user');if(!userId)return;activitySyncBusy=(async()=>{const backup=JSON.parse(localStorage.getItem(ACTIVITY_BACKUP_PREFIX+userId)||'[]');const remote=await api({action:'getActivities',token:sessionToken});const merged=mergeActivityLists(remote.activities,mergeActivityLists(backup,data.runs));data.runs=merged;localStorage.setItem(ACTIVITY_BACKUP_PREFIX+userId,JSON.stringify(merged));save();render();renderProgressDetails();const updated=await api({action:'saveActivities',token:sessionToken,activities:merged});if(Array.isArray(updated.activities)){data.runs=mergeActivityLists(updated.activities,data.runs);localStorage.setItem(ACTIVITY_BACKUP_PREFIX+userId,JSON.stringify(data.runs));save();render();renderProgressDetails()}return updated})();try{return await activitySyncBusy}finally{activitySyncBusy=null}}
 function loginDone(r,first){const old=localStorage.getItem('uem_active_user');if(old&&old!==r.user.id){data={name:r.user.usuario,runs:[]};save()}if(!old){const b=JSON.parse(localStorage.getItem(ACTIVITY_BACKUP_PREFIX+r.user.id)||'[]');data.runs=mergeActivityLists(b,data.runs);save()}localStorage.setItem('uem_active_user',r.user.id);sessionToken=r.token;localStorage.setItem(SESSION_KEY,sessionToken);localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(r.user));applyAccount(r.user);authClose();if(first){document.getElementById('welcomeName').textContent=r.user.usuario;document.getElementById('welcomeOverlay').hidden=false}refreshCityContent();syncReminderFromServer().catch(console.warn);syncAccountActivities().then(()=>syncDailyPerformance()).then(loadCommunityRanking).catch(console.warn)}
-function applyAccount(u){if(!u||!u.usuario)return;loadRouteVoicePreference(String(u.id||''));localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(u));data.name=u.usuario;data.weight=Number(u.peso)||70;if(u.altura!==undefined&&u.altura!==null)data.height=u.altura===''?null:Number(u.altura);if(u.dataNascimento!==undefined)data.birth=String(u.dataNascimento||'').slice(0,10);data.age=u.idade;data.sex=u.sexo;data.profilePhoto=u.foto||'';data.localityCity=data.localityCity||u.cidade||'';data.localityState=data.localityState||u.uf||'';if(!data.locality&&u.cidade)data.locality=u.cidade;save();render()}
+function applyAccount(u){if(!u||!u.usuario)return;loadRouteVoicePreference(String(u.id||''));localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(u));data.name=u.usuario;data.weight=Number(u.peso)||70;if(u.altura!==undefined&&u.altura!==null)data.height=u.altura===''?null:Number(u.altura);if(u.dataNascimento!==undefined)data.birth=String(u.dataNascimento||'').slice(0,10);data.age=u.idade;data.sex=u.sexo;data.profilePhoto=u.foto||'';data.localityCity=data.localityCity||u.cidade||'';data.localityState=data.localityState||u.uf||'';if(!data.locality&&u.cidade)data.locality=u.cidade;save();render();restoreActivityCheckpoint(u.id)}
 async function checkSession(){
   if(!sessionToken){authOpen();return}
   let cached=null;
@@ -469,12 +544,12 @@ async function checkSession(){
   }catch(e){
     const message=String(e.message||'');
     const invalid=/sessão expirada|conta indisponível|sessão inválida|credenciais inválidas/i.test(message);
-    if(invalid){sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);authOpen()}
+    if(invalid){leaveActivity();sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);authOpen()}
     else if(!cached){authOpen();authMessage('Não foi possível acessar sua conta agora. Confira sua conexão e tente novamente.')}
     else console.warn('Sem conexão com o servidor. Exibindo perfil salvo neste dispositivo:',message);
   }
 }
-async function logoutAccount(){if(window.logoutInProgress)return;window.logoutInProgress=true;flashBusy('Saindo da sua conta...');try{if(sessionToken)await api({action:'logout',token:sessionToken})}catch(e){console.warn('Encerrando sessão localmente',e)}finally{sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem('uem_active_user');loadRouteVoicePreference('');data={name:'Corredor de Uruçuí',runs:[]};localStorage.removeItem(KEY);closeModal();render();flashBusyEnd();window.logoutInProgress=false;authOpen()}}
+async function logoutAccount(){if(window.logoutInProgress)return;window.logoutInProgress=true;flashBusy('Saindo da sua conta...');try{if(sessionToken)await api({action:'logout',token:sessionToken})}catch(e){console.warn('Encerrando sessão localmente',e)}finally{leaveActivity();sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem('uem_active_user');loadRouteVoicePreference('');data={name:'Corredor de Uruçuí',runs:[]};localStorage.removeItem(KEY);closeModal();render();flashBusyEnd();window.logoutInProgress=false;authOpen()}}
 // Conteúdo publicado pelo painel: recarrega automaticamente sem atualizar a página.
 const UF_NOMES={'acre':'AC','alagoas':'AL','amapa':'AP','amazonas':'AM','bahia':'BA','ceara':'CE','distrito federal':'DF','espirito santo':'ES','goias':'GO','maranhao':'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG','para':'PA','paraiba':'PB','parana':'PR','pernambuco':'PE','piaui':'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS','rondonia':'RO','roraima':'RR','santa catarina':'SC','sao paulo':'SP','sergipe':'SE','tocantins':'TO'};
 function ufNormalizada(uf){const v=String(uf||'').trim();if(v.length===2)return v.toUpperCase();const k=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return UF_NOMES[k]||v}
@@ -748,14 +823,193 @@ setTimeout(flashRefresh,1200);
 })();
 
 
-// Cronômetro baseado no relógio real, independente da frequência de execução dos timers.
-// Atenção: browsers podem suspender o GPS em segundo plano; o tempo não equivale a rota medida.
-function syncActivityClock(){if(!running||paused||!activityStartedAt)return;elapsed=activityElapsedBase+Math.max(0,(Date.now()-activityStartedAt)/1000)}
-function persistActivityClock(){try{if(running)localStorage.setItem('corresul_active_clock',JSON.stringify({mode,goal,paused,elapsed,activityStartedAt,activityElapsedBase,savedAt:Date.now()}))}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(running){syncActivityClock();persistActivityClock();if(!document.hidden)updateLive()}});
-window.addEventListener('pagehide',()=>{if(running){syncActivityClock();persistActivityClock()}});
+// O relógio continua representando o tempo decorrido mesmo se a página for suspensa.
+const activityCheckpointPrefix='ururun_active_activity_';
+let activityId=0, activityOwner='', lastActivityCheckpoint=0;
+let routeBreakPending=false, activityWakeLock=null, activityWakePending=false;
+let activityCountdownEnd=0, activityStartTimeout=null;
+let activityWatchGeneration=0, backgroundedAt=0;
 
-window.addEventListener('DOMContentLoaded',()=>{try{const raw=localStorage.getItem('corresul_active_clock');if(!raw)return;const previous=JSON.parse(raw);if(!previous||!previous.savedAt)return;localStorage.removeItem('corresul_active_clock');if(Date.now()-previous.savedAt>24*3600000)return;setTimeout(()=>{if(running)return;const msg='Uma atividade anterior foi interrompida ao fechar o aplicativo. O GPS não pode ser recuperado automaticamente. Inicie uma nova atividade para registrar a distância com segurança.';if(typeof openModal==='function')openModal('<h2>Atividade interrompida</h2><p class="eventdetail">'+msg+'</p><button class="bigbtn" onclick="closeModal()">Entendi</button>')},1400)}catch(e){}});
+function currentActivityOwner(){
+ return routeVoiceUserId||localStorage.getItem('uem_active_user')||'guest';
+}
+
+function syncActivityClock(){
+ if(!running||paused||!activityStartedAt)return;
+ elapsed=activityElapsedBase+Math.max(0,(Date.now()-activityStartedAt)/1000);
+}
+
+function activityRouteBreaks(){
+ return points.flatMap((point,index)=>point.breakBefore?[index]:[]);
+}
+
+function updateActivityRoute(){
+ if(!routeLine)return;
+ const segments=[[]];
+ for(const point of points){
+  if(point.breakBefore)segments.push([]);
+  segments[segments.length-1].push([point.lat,point.lng]);
+ }
+ routeLine.setLatLngs(segments);
+}
+
+function persistActivityClock(){
+ if(!running)return;
+ const savedAt=Date.now();
+ syncActivityClock();
+ try{
+  localStorage.setItem(activityCheckpointPrefix+activityOwner,JSON.stringify({
+   id:activityId,mode,goal,paused,elapsed,activityStartedAt,activityElapsedBase,savedAt,
+   activeChallengeId,points,distance,lastAcceptedTime,ascent,descent,lastAltitude,
+   maxSpeedKmh,movingSeconds,voiceHalf,voiceNear,ururunLastKm,ururunLastMinute
+  }));
+  lastActivityCheckpoint=savedAt;
+ }catch(error){console.warn('Não foi possível salvar a atividade em andamento.',error)}
+}
+
+function clearActivityCheckpoint(owner=activityOwner){
+ try{localStorage.removeItem(activityCheckpointPrefix+owner)}catch(error){console.warn(error)}
+}
+
+function restoreActivityCheckpoint(userId){
+ if(running||starting||!userId)return;
+ const owner=String(userId);
+ let previous;
+ try{previous=JSON.parse(localStorage.getItem(activityCheckpointPrefix+owner))}catch{return}
+ if(!previous?.id||!['Corrida','Caminhada','Ciclismo'].includes(previous.mode))return;
+ if(data.runs.some(run=>Number(run.id)===previous.id)){clearActivityCheckpoint(owner);return}
+
+ activityId=previous.id;
+ activityOwner=owner;
+ setMode(previous.mode);
+ activeChallengeId=previous.activeChallengeId??null;
+ goal=previous.goal;
+ $('goalval').textContent=goal;
+ paused=previous.paused;
+ elapsed=previous.elapsed;
+ activityStartedAt=previous.activityStartedAt;
+ activityElapsedBase=previous.activityElapsedBase;
+ points=previous.points;
+ distance=previous.distance;
+ lastAcceptedTime=previous.lastAcceptedTime;
+ ascent=previous.ascent;
+ descent=previous.descent;
+ lastAltitude=previous.lastAltitude;
+ maxSpeedKmh=previous.maxSpeedKmh;
+ movingSeconds=previous.movingSeconds;
+ voiceHalf=previous.voiceHalf;
+ voiceNear=previous.voiceNear;
+ ururunLastKm=previous.ururunLastKm;
+ ururunLastMinute=previous.ururunLastMinute;
+ routeBreakPending=true;
+ running=true;
+ setActivityControls();
+ startActivityTracking();
+ $('activityBackgroundStatus').textContent='Atividade recuperada. O tempo e o percurso já registrado foram preservados.';
+ showScreen('track');
+}
+
+function setActivityControls(){
+ $('startcontrols').classList.toggle('hide',running);
+ $('activecontrols').classList.toggle('hide',!running);
+ $('activityBackgroundStatus').hidden=!running;
+ $('pausebtn').innerHTML=paused?'<i data-lucide="play"></i> RETOMAR':'<i data-lucide="pause"></i> PAUSAR';
+ if(paused)$('gpsstatus').textContent='GPS pausado';
+ updateLive();
+ refreshIcons();
+}
+
+function startActivityGps(){
+ if(watchId!==null||!running||paused||!navigator.geolocation)return;
+ $('gpsstatus').textContent='GPS buscando sinal';
+ const generation=++activityWatchGeneration;
+ watchId=navigator.geolocation.watchPosition(
+  position=>{if(generation===activityWatchGeneration)onPosition(position)},
+  error=>{if(generation===activityWatchGeneration)onGpsError(error)},
+  {enableHighAccuracy:true,maximumAge:0,timeout:15000}
+ );
+}
+
+function stopActivityGps(){
+ activityWatchGeneration++;
+ if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+ watchId=null;
+}
+
+async function requestActivityWakeLock(){
+ if(!navigator.wakeLock||activityWakeLock||activityWakePending||!running||paused||document.hidden)return;
+ activityWakePending=true;
+ try{
+  const lock=await navigator.wakeLock.request('screen');
+  if(!running||paused||document.hidden){await lock.release();return}
+  if(lock.released)return;
+  activityWakeLock=lock;
+  lock.addEventListener('release',()=>{if(activityWakeLock===lock)activityWakeLock=null},{once:true});
+ }catch{/* O aparelho pode recusar manter a tela ligada. */}
+ finally{activityWakePending=false}
+}
+
+function releaseActivityWakeLock(){
+ const lock=activityWakeLock;
+ activityWakeLock=null;
+ if(lock)lock.release().catch(()=>{});
+}
+
+function startActivityTracking(){
+ $('activityBackgroundStatus').textContent='Se a tela bloquear ou você trocar de app, o tempo continua. O GPS pode ficar sem sinal enquanto o app está em segundo plano.';
+ syncActivityClock();
+ updateLive();
+ if(timer===null)timer=setInterval(()=>{
+  syncActivityClock();
+  if(!document.hidden){announceRouteProgress();updateLive()}
+ },250);
+ startActivityGps();
+ requestActivityWakeLock();
+}
+
+function stopActivityTracking(){
+ clearInterval(timer);
+ timer=null;
+ stopActivityGps();
+ releaseActivityWakeLock();
+ running=false;
+ paused=false;
+ setActivityControls();
+}
+
+function leaveActivity(){
+ clearInterval(countdownTimer);
+ clearTimeout(activityStartTimeout);
+ countdownTimer=null;
+ activityStartTimeout=null;
+ activityCountdownEnd=0;
+ starting=false;
+ $('countdown').classList.add('hide');
+ if(running&&!paused){syncActivityClock();paused=true;persistActivityClock()}
+ stopActivityTracking();
+ $('activityBackgroundStatus').hidden=true;
+}
+
+function resumeActivityPage(){
+ if(!running||document.hidden)return;
+ syncActivityClock();
+ updateActivityRoute();
+ updateLive();
+ if(!paused){
+  if(backgroundedAt&&Date.now()-Math.max(backgroundedAt,lastAcceptedTime)>5000)routeBreakPending=true;
+  stopActivityGps();
+  startActivityGps();
+  requestActivityWakeLock();
+ }
+ backgroundedAt=0;
+}
+
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){backgroundedAt=Date.now();persistActivityClock();releaseActivityWakeLock()}
+ else resumeActivityPage();
+});
+window.addEventListener('pagehide',()=>{backgroundedAt=backgroundedAt||Date.now();persistActivityClock();releaseActivityWakeLock()});
+window.addEventListener('pageshow',event=>{if(event.persisted)resumeActivityPage()});
 
 // Alternância acessível de visibilidade da senha, sem alterar seu valor.
 function togglePasswordVisibility(button){
