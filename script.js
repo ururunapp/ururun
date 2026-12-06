@@ -41,7 +41,7 @@ function updateChallengeTrackBanner(){
 }
 function cancelChallenge(){if(running||starting)return;activeChallengeId=null;updateChallengeTrackBanner();showScreen('events')}
 function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===id));window.scrollTo(0,0);if(id==='profile')renderReminderSettings();if(id==='ranking')loadCommunityRanking();if(id==='track')updateChallengeTrackBanner();if(id==='track')setTimeout(()=>{initMap();if(running)updateActivityRoute();else if(!starting)resetCurrentRoute();focusUserLocation()},80);updateActivityUI();render()}function homeStartAction(){if(!running&&!starting)activeChallengeId=null;showScreen('track');updateChallengeTrackBanner()}function chooseActivity(m){if(!running&&!starting)activeChallengeId=null;setMode(m);showScreen('track');updateChallengeTrackBanner()}function setMode(m){if(running)return;const lockedChallenge=events.find(e=>String(e.id)===String(activeChallengeId));if(lockedChallenge&&m!==lockedChallenge.modalidade)return;mode=m;$('selrun').classList.toggle('on',m==='Corrida');$('selwalk').classList.toggle('on',m==='Caminhada');$('selbike').classList.toggle('on',m==='Ciclismo');$('livepaceLabel').textContent=m==='Ciclismo'?'VELOCIDADE MÉDIA':m==='Caminhada'?'RITMO DE CAMINHADA':'RITMO DE CORRIDA';updateLive()}let goal=3,mode='Corrida';let ascent=0,descent=0,lastAltitude=null,maxSpeedKmh=0,currentSpeedKmh=0,movingSeconds=0,previousGpsTime=0;function changeGoal(n){if(running||activeChallengeId)return;goal=Math.max(1,Math.min(100,goal+n));$('goalval').textContent=goal}
-let map,routeLine,marker,hasCentered=false,watchId=null,running=false,paused=false,points=[],distance=0,elapsed=0,timer=null,lastTick=0,starting=false,countdownTimer=null,voiceHalf=false,voiceNear=false,lastAcceptedTime=0,activityStartedAt=0,activityElapsedBase=0;function initMap(){if(map){map.invalidateSize();return}if(typeof L==='undefined'){$('map').innerHTML='<div class="map-placeholder">Mapa indisponível sem conexão.</div>';return} $('map').innerHTML='';map=L.map('map',{zoomControl:false,scrollWheelZoom:false,touchZoom:false,dragging:false,doubleClickZoom:false,boxZoom:false,keyboard:false}).setView([-7.23,-44.55],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);routeLine=L.polyline([],{color:'#0130ff',weight:6}).addTo(map);L.control.zoom({position:'bottomright'}).addTo(map);map.invalidateSize()}
+let map,mapTiles,routeLine,marker,hasCentered=false,watchId=null,running=false,paused=false,points=[],distance=0,elapsed=0,timer=null,lastTick=0,starting=false,countdownTimer=null,voiceHalf=false,voiceNear=false,lastAcceptedTime=0,activityStartedAt=0,activityElapsedBase=0;function initMap(){if(map){map.invalidateSize();return}if(typeof L==='undefined'){$('map').innerHTML='<div class="map-placeholder">Mapa indisponível sem conexão.</div>';if(connectionState==='online')reloadActivityMap();return} $('map').innerHTML='';map=L.map('map',{zoomControl:false,scrollWheelZoom:false,touchZoom:false,dragging:false,doubleClickZoom:false,boxZoom:false,keyboard:false}).setView([-7.23,-44.55],13);mapTiles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);routeLine=L.polyline([],{color:'#0130ff',weight:6}).addTo(map);L.control.zoom({position:'bottomright'}).addTo(map);map.invalidateSize()}
 function corresulRunnerIcon(){return L.divIcon({className:'corresul-runner-marker',html:'<span class="corresul-runner-badge" aria-label="Sua localização"><i class="fa-solid fa-person-running" aria-hidden="true"></i></span>',iconSize:[44,48],iconAnchor:[22,43]})}
 function centerActivityMap(){if(!map){initMap()}if(points.length){const p=points[points.length-1];map.setView([p.lat,p.lng],17,{animate:true});hasCentered=true;return}focusUserLocation()}
 function focusUserLocation(){if(!navigator.geolocation||!map||running)return;navigator.geolocation.getCurrentPosition(pos=>{if(!map||running)return;const lat=pos.coords.latitude,lng=pos.coords.longitude;if(!marker)marker=L.marker([lat,lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([lat,lng]);map.setView([lat,lng],17,{animate:true});hasCentered=true;$('gpsstatus').textContent='GPS ativo'},()=>{if(!running)$('gpsstatus').textContent='Permita o GPS'},{enableHighAccuracy:true,maximumAge:0,timeout:12000})}function haversine(a,b){const r=6371,toRad=x=>x*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lng-a.lng);const q=Math.sin(dLat/2)**2+Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.atan2(Math.sqrt(q),Math.sqrt(1-q))}function formatTime(s){s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}function pace(){return mode==='Ciclismo'?speedText(elapsed,distance):paceText(elapsed,distance)}function speedText(seconds,km){if(km<.05||seconds<5)return '—';return (km*3600/seconds).toFixed(1).replace('.',',')+' km/h'}function paceText(seconds,km){if(km<.05||seconds<5)return '—';const total=Math.round(seconds/km);if(!Number.isFinite(total)||total<=0)return '—';return Math.floor(total/60)+"'"+String(total%60).padStart(2,'0')+'"'}function updateLive(){if(activeChallengeId&&typeof updateChallengeTrackBanner==='function')updateChallengeTrackBanner();renderSportDashboard();$('livekm').textContent=distance.toFixed(2).replace('.',',');$('livetime').textContent=formatTime(elapsed);$('livepace').textContent=pace();$('livecal').textContent=estimatedCalories(distance,mode);updateActivityUI()}function estimatedCalories(km,activity){return Math.max(0,Math.round(km*(activity==='Caminhada'?0.53:activity==='Ciclismo'?0.45:1)*(Number(data.weight)||70)))}let ururunVoice=null,ururunVoiceQueue=[],ururunLastKm=0,ururunLastMinute=0;
@@ -92,8 +92,15 @@ if(!document.hidden){
  if(error.code===1)stopActivityGps();
 }
 function resetCurrentRoute(){ascent=0;descent=0;lastAltitude=null;maxSpeedKmh=0;currentSpeedKmh=0;movingSeconds=0;previousGpsTime=0;points=[];distance=0;elapsed=0;lastAcceptedTime=0;activityStartedAt=0;activityElapsedBase=0;routeBreakPending=false;lastActivityCheckpoint=0;voiceHalf=false;voiceNear=false;ururunLastKm=0;ururunLastMinute=0;hasCentered=false;if(routeLine)routeLine.setLatLngs([]);if(marker&&map){map.removeLayer(marker);marker=null}updateLive();focusUserLocation()}
-function startRun(){
+async function startRun(){
  if(running||starting)return;
+ if(connectionState==='offline'||navigator.onLine===false){
+  setConnectionState('offline');
+  showConnectionDialog();
+  return;
+ }
+ const available=await checkInternetConnection();
+ if(available===false||running||starting||!$('track').classList.contains('active'))return;
  if(!navigator.geolocation){alert('Seu navegador não oferece geolocalização.');return}
  initMap();
  starting=true;
@@ -1033,3 +1040,128 @@ if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.addE
 
 // Impede o zoom da página por gesto em versões do Safari que ignoram o viewport.
 document.addEventListener('gesturestart', event => event.preventDefault(), {passive:false});
+
+
+// Confirma a conexão com uma requisição ao próprio site sem usar a resposta em cache.
+let connectionState='checking', connectionCheck=null, connectionCheckId=0;
+let leafletRetryPending=false;
+const connectionIndicators=document.querySelectorAll('[data-connection-indicator]');
+const connectionDialog=$('connectionDialog');
+const connectionNetwork=navigator.connection;
+
+function renderConnectionIndicators(){
+ const network=connectionState==='online'?connectionNetwork?.type:'';
+ const label=connectionState==='offline'?'Sem conexão'
+  :connectionState==='checking'?'Verificando conexão'
+  :network==='cellular'?'Internet disponível · Dados móveis'
+  :network==='wifi'?'Internet disponível · Wi-Fi':'Internet disponível';
+ for(const indicator of connectionIndicators){
+  indicator.dataset.state=connectionState;
+  indicator.dataset.network=network||'';
+  indicator.setAttribute('aria-label',label);
+  indicator.title=label;
+ }
+}
+
+function showConnectionDialog(){
+ $('connectionMessage').textContent=running
+  ?'O mapa pode ficar indisponível. O cronômetro e os pontos já registrados continuam preservados neste aparelho.'
+  :'Conecte-se ao Wi-Fi ou aos dados móveis para carregar o mapa e iniciar sua atividade.';
+ if(!connectionDialog.open)connectionDialog.showModal();
+}
+
+function reloadActivityMap(){
+ if(mapTiles){mapTiles.redraw();return}
+ if(!$('track').classList.contains('active'))return;
+ if(typeof L!=='undefined'){
+  initMap();
+  if(running)updateActivityRoute();
+  else focusUserLocation();
+  return;
+ }
+ if(leafletRetryPending)return;
+ leafletRetryPending=true;
+ const retry=document.createElement('script');
+ retry.src=$('leafletScript').src;
+ retry.onload=()=>{leafletRetryPending=false;retry.remove();reloadActivityMap()};
+ retry.onerror=()=>{leafletRetryPending=false;retry.remove()};
+ document.head.append(retry);
+}
+
+function setConnectionState(next){
+ const previous=connectionState;
+ connectionState=next;
+ renderConnectionIndicators();
+ if(next==='offline'&&previous!==next)showConnectionDialog();
+ if(next==='online'&&previous==='offline'){
+  if(connectionDialog.open)connectionDialog.close();
+  reloadActivityMap();
+ }
+}
+
+function checkInternetConnection(){
+ if(navigator.onLine===false){
+  setConnectionState('offline');
+  return Promise.resolve(false);
+ }
+ if(connectionCheck)return connectionCheck;
+ if(!/^https?:$/.test(location.protocol))return Promise.resolve(null);
+
+ const checkId=++connectionCheckId;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),6000);
+ const url=new URL(document.querySelector('link[href^="style.css"]').href);
+ url.searchParams.set('connection',Date.now());
+ connectionCheck=(async()=>{
+  let available;
+  try{
+   const response=await fetch(url,{method:'HEAD',cache:'no-store',signal:controller.signal,redirect:'error'});
+   available=response.ok&&response.headers.get('content-type')?.includes('text/css')===true;
+  }catch{available=false}
+  finally{clearTimeout(timeout)}
+  if(checkId!==connectionCheckId)return false;
+  connectionCheck=null;
+  available=available&&navigator.onLine!==false;
+  setConnectionState(available?'online':'offline');
+  return available;
+ })();
+ return connectionCheck;
+}
+
+function recheckOnReturn(){
+ if(!document.hidden)checkInternetConnection();
+}
+
+window.addEventListener('offline',()=>{
+ connectionCheckId++;
+ connectionCheck=null;
+ setConnectionState('offline');
+});
+window.addEventListener('online',checkInternetConnection);
+window.addEventListener('pageshow',recheckOnReturn);
+document.addEventListener('visibilitychange',recheckOnReturn);
+connectionNetwork?.addEventListener?.('change',()=>{
+ renderConnectionIndicators();
+ recheckOnReturn();
+});
+setInterval(recheckOnReturn,30000);
+
+for(const indicator of connectionIndicators){
+ indicator.addEventListener('click',()=>{
+  if(connectionState==='offline')showConnectionDialog();
+  checkInternetConnection();
+ });
+}
+$('retryConnection').addEventListener('click',async()=>{
+ const retry=$('retryConnection');
+ const feedback=$('connectionFeedback');
+ retry.disabled=true;
+ feedback.hidden=false;
+ feedback.textContent='Verificando conexão…';
+ const available=await checkInternetConnection();
+ retry.disabled=false;
+ feedback.hidden=available===true;
+ if(!available)feedback.textContent='A conexão ainda não está disponível. Confira o Wi-Fi ou os dados móveis.';
+});
+connectionDialog.addEventListener('close',()=>{$('connectionFeedback').hidden=true});
+checkInternetConnection();

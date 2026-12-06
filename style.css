@@ -868,3 +868,44 @@ html, body {
   width: 100%;
   height: 100%;
 }
+
+
+.ururun-header-actions,
+.ururun-track-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.connection-indicator {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ededed;
+  color: #525252;
+}
+.connection-indicator[data-state="online"] { background: #e5f6ea; color: #13673a; }
+.connection-indicator[data-state="offline"] { background: #ffe8e7; color: #a82621; }
+.connection-indicator .connection-cell,
+.connection-indicator .connection-slash,
+.connection-indicator[data-network="cellular"] .connection-wifi { display: none; }
+.connection-indicator[data-network="cellular"] .connection-cell,
+.connection-indicator[data-state="offline"] .connection-slash { display: inline; }
+.connection-dialog {
+  width: min(400px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: #171717;
+  box-shadow: 0 16px 70px #0005;
+}
+.connection-dialog::backdrop { background: #111a; }
+.connection-dialog h2 { margin: 0 0 10px; }
+.connection-dialog p { margin: 0 0 14px; }
+.connection-dialog form { margin-top: 10px; text-align: center; }
