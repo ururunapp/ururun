@@ -45,9 +45,35 @@ let map,routeLine,marker,hasCentered=false,watchId=null,running=false,paused=fal
 function corresulRunnerIcon(){return L.divIcon({className:'corresul-runner-marker',html:'<span class="corresul-runner-badge" aria-label="Sua localização"><i class="fa-solid fa-person-running" aria-hidden="true"></i></span>',iconSize:[44,48],iconAnchor:[22,43]})}
 function centerActivityMap(){if(!map){initMap()}if(points.length){const p=points[points.length-1];map.setView([p.lat,p.lng],17,{animate:true});hasCentered=true;return}focusUserLocation()}
 function focusUserLocation(){if(!navigator.geolocation||!map)return;navigator.geolocation.getCurrentPosition(pos=>{if(!map)return;const lat=pos.coords.latitude,lng=pos.coords.longitude;if(!marker)marker=L.marker([lat,lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([lat,lng]);map.setView([lat,lng],17,{animate:true});hasCentered=true;$('gpsstatus').textContent='GPS ativo'},()=>{$('gpsstatus').textContent='Permita o GPS'},{enableHighAccuracy:true,maximumAge:0,timeout:12000})}function haversine(a,b){const r=6371,toRad=x=>x*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lng-a.lng);const q=Math.sin(dLat/2)**2+Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.atan2(Math.sqrt(q),Math.sqrt(1-q))}function formatTime(s){s=Math.floor(s);return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}function pace(){return mode==='Ciclismo'?speedText(elapsed,distance):paceText(elapsed,distance)}function speedText(seconds,km){if(km<.05||seconds<5)return '—';return (km*3600/seconds).toFixed(1).replace('.',',')+' km/h'}function paceText(seconds,km){if(km<.05||seconds<5)return '—';const total=Math.round(seconds/km);if(!Number.isFinite(total)||total<=0)return '—';return Math.floor(total/60)+"'"+String(total%60).padStart(2,'0')+'"'}function updateLive(){if(activeChallengeId&&typeof updateChallengeTrackBanner==='function')updateChallengeTrackBanner();renderSportDashboard();$('livekm').textContent=distance.toFixed(2).replace('.',',');$('livetime').textContent=formatTime(elapsed);$('livepace').textContent=pace();$('livecal').textContent=estimatedCalories(distance,mode);updateActivityUI()}function estimatedCalories(km,activity){return Math.max(0,Math.round(km*(activity==='Caminhada'?0.53:activity==='Ciclismo'?0.45:1)*(Number(data.weight)||70)))}let ururunVoice=null,ururunVoiceQueue=[],ururunLastKm=0,ururunLastMinute=0;
-function chooseUrurunVoice(){if(!('speechSynthesis' in window))return null;const voices=speechSynthesis.getVoices();return voices.find(v=>/^pt-BR$/i.test(v.lang))||voices.find(v=>/^pt/i.test(v.lang))||null}
+const routeVoiceToggle = $('voiceenabled');
+let routeVoiceGuestEnabled = false;
+let routeVoiceUserId = localStorage.getItem('uem_active_user') || '';
+
+function loadRouteVoicePreference(userId) {
+  routeVoiceUserId = userId;
+  routeVoiceToggle.checked = userId
+    ? localStorage.getItem('ururun_voice_' + userId) === 'on'
+    : routeVoiceGuestEnabled;
+}
+
+loadRouteVoicePreference(routeVoiceUserId);
+routeVoiceToggle.addEventListener('change', () => {
+  const enabled = routeVoiceToggle.checked;
+  if (routeVoiceUserId) localStorage.setItem('ururun_voice_' + routeVoiceUserId, enabled ? 'on' : 'off');
+  else routeVoiceGuestEnabled = enabled;
+  if (!enabled && 'speechSynthesis' in window) speechSynthesis.cancel();
+});
+
+function chooseUrurunVoice(){
+  if (!('speechSynthesis' in window)) return null;
+  const voices = speechSynthesis.getVoices();
+  const brazilian = voices.filter(voice => /^pt[-_]BR$/i.test(voice.lang));
+  const portuguese = brazilian.length ? brazilian : voices.filter(voice => /^pt(?:[-_]|$)/i.test(voice.lang));
+  return portuguese.find(voice => /female|feminina|luciana|francisca|maria|vitoria|vitória|helena/i.test(voice.name))
+    || portuguese[0] || null;
+}
 function speakMotivation(message){if(!$('voiceenabled')?.checked||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return;try{speechSynthesis.resume();const speech=new SpeechSynthesisUtterance(message);speech.lang='pt-BR';speech.rate=.98;speech.pitch=1;speech.volume=1;const voice=chooseUrurunVoice();if(voice)speech.voice=voice;speech.onerror=e=>console.warn('Falha na narração:',e.error);speechSynthesis.cancel();speechSynthesis.speak(speech)}catch(e){console.warn('Narração indisponível',e)}}
-function testRouteVoice(){if(!('speechSynthesis' in window)){alert('Este navegador não oferece narração por voz.');return}if(!$('voiceenabled').checked)$('voiceenabled').checked=true;speakMotivation('Voz da URURUN ativada! Durante sua atividade, vou informar seu progresso e motivar você. Bora se movimentar!')}
+function testRouteVoice(){if(!('speechSynthesis' in window)){alert('Este navegador não oferece narração por voz.');return}if(!routeVoiceToggle.checked){alert('Ative a voz para ouvir o teste.');return}speakMotivation('Voz da URURUN ativada! Durante sua atividade, vou informar seu progresso e motivar você. Bora se movimentar!')}
 function announceRouteProgress(){if(!running||paused||!$('voiceenabled')?.checked)return;const km=Math.floor(distance);if(km>ururunLastKm&&km>0){ururunLastKm=km;speakMotivation('Parabéns! Você completou '+km+(km===1?' quilômetro':' quilômetros')+'. Seu tempo é '+Math.floor(elapsed/60)+' minutos. Continue firme!');return}const minutes=Math.floor(elapsed/60);if(minutes>0&&minutes%10===0&&minutes!==ururunLastMinute){ururunLastMinute=minutes;speakMotivation('Você está há '+minutes+' minutos em movimento. Já percorreu '+distance.toFixed(1).replace('.',',')+' quilômetros. Continue no seu ritmo!')}}
 function checkMilestones(){if(goal<=0)return;if(!voiceHalf&&distance>=goal*.5){voiceHalf=true;speakMotivation('Muito bem! Você já completou metade do seu objetivo. Continue firme, você está indo muito bem!')}if(!voiceNear&&distance>=goal*.9){voiceNear=true;speakMotivation('Falta muito pouco! Você já percorreu noventa por cento da sua meta. Vamos terminar com força!')}}function onPosition(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,alt:Number.isFinite(pos.coords.altitude)?pos.coords.altitude:null,altAcc:pos.coords.altitudeAccuracy};$('gpsstatus').textContent='● GPS ativo';if(map){if(!marker)marker=L.marker([p.lat,p.lng],{icon:corresulRunnerIcon()}).addTo(map);else marker.setLatLng([p.lat,p.lng]);if(!hasCentered){map.setView([p.lat,p.lng],17);hasCentered=true}else if(running&&!paused){map.panTo([p.lat,p.lng],{animate:true})}}if(!running||paused||p.acc>(mode==='Ciclismo'?55:mode==='Caminhada'?30:40))return;const prev=points[points.length-1];if(prev){const d=haversine(prev,p);const now=pos.timestamp||Date.now();const delta=(now-lastAcceptedTime)/1000;if(d<(mode==='Ciclismo'?.012:mode==='Caminhada'?.003:.006)||delta<=0||d/delta*3600>(mode==='Ciclismo'?85:mode==='Caminhada'?16:35))return;const speed=d/delta*3600;currentSpeedKmh=speed;maxSpeedKmh=Math.max(maxSpeedKmh,speed);if(speed>(mode==='Ciclismo'?3:1)){movingSeconds+=delta}distance+=d}if(p.alt!==null&&Number.isFinite(p.altAcc)&&p.altAcc<=20){if(lastAltitude!==null){const diff=p.alt-lastAltitude;if(Math.abs(diff)>=3){if(diff>0)ascent+=diff;else descent-=diff;lastAltitude=p.alt}}else lastAltitude=p.alt}points.push(p);lastAcceptedTime=pos.timestamp||Date.now();if(routeLine)routeLine.setLatLngs(points.map(q=>[q.lat,q.lng]));checkMilestones();announceRouteProgress();updateLive()}function onGpsError(err){$('gpsstatus').textContent='GPS indisponível';if(running)openModal('<h2>Localização indisponível</h2><p class="eventdetail">Confira se a localização está ativada e se o site está aberto por HTTPS ou localhost. O cronômetro continuará funcionando, mas sem GPS a distância não será medida.</p><button class="bigbtn" onclick="closeModal()">Entendi</button>')}
 function resetCurrentRoute(){ascent=0;descent=0;lastAltitude=null;maxSpeedKmh=0;currentSpeedKmh=0;movingSeconds=0;previousGpsTime=0;points=[];distance=0;elapsed=0;lastAcceptedTime=0;activityStartedAt=0;activityElapsedBase=0;try{localStorage.removeItem("corresul_active_clock")}catch(e){}voiceHalf=false;voiceNear=false;ururunLastKm=0;ururunLastMinute=0;hasCentered=false;if(routeLine)routeLine.setLatLngs([]);if(marker&&map){map.removeLayer(marker);marker=null}updateLive();focusUserLocation()}
@@ -101,11 +127,132 @@ let composerRun=null,composerSource=null,composerObjectUrl=null;
 function openPhotoComposer(id){const r=data.runs.find(x=>x.id===id);if(!r)return;composerRun=r;composerSource=null;const photos=photoGallery[r.mode==='Ciclismo'?'Ciclismo':'Corrida'];openModal(`<div class="composer"><h2>Minha conquista</h2><p class="small">Escolha uma imagem ou adicione uma foto do seu celular.</p><div class="photo-choices">${photos.map((url,i)=>`<button type="button" onclick="selectComposerPhoto(${i})" aria-label="Escolher imagem ${i+1}"><img src="${url}" alt="Fundo ${i+1}" loading="lazy"></button>`).join('')}</div><label class="upload-photo"><i data-lucide="image-plus"></i> Escolher foto da galeria<input id="customComposerPhoto" type="file" accept="image/*" onchange="selectCustomComposerPhoto(this)"></label><div class="photo-preview" id="photoPreview"><p>Escolha uma foto para visualizar o resultado.</p></div><button class="bigbtn" id="downloadPhotoBtn" disabled onclick="shareComposerImage('system')"><i data-lucide="share-2"></i> Compartilhar</button><p class="small">Escolha o aplicativo no menu de compartilhamento do celular.</p><button class="ghost" onclick="closeModal()">Fechar</button></div>`);refreshIcons()}
 function selectComposerPhoto(i){const r=composerRun;if(!r)return;composerSource=photoGallery[r.mode==='Ciclismo'?'Ciclismo':'Corrida'][i];renderComposerPreview()}
 function selectCustomComposerPhoto(input){const file=input.files?.[0];if(!file)return;if(!file.type.startsWith('image/')){alert('Selecione uma imagem válida.');return}if(composerObjectUrl)URL.revokeObjectURL(composerObjectUrl);composerObjectUrl=URL.createObjectURL(file);composerSource=composerObjectUrl;renderComposerPreview()}
-function renderComposerPreview(){const r=composerRun;if(!r||!composerSource)return;document.querySelectorAll('.photo-choices button').forEach(btn=>btn.classList.toggle('chosen',btn.querySelector('img').src===composerSource));$('photoPreview').innerHTML=`<img src="${composerSource}" alt="Prévia da foto"><div class="photo-shade"></div><div class="photo-top"><span>${escapeHtml(r.mode.toUpperCase())} • ${new Date(r.date).toLocaleDateString('pt-BR',{weekday:'long'}).toUpperCase()}</span></div><div class="photo-bottom"><div class="photo-stats"><div><b>${Number(r.km).toFixed(2).replace('.',',')}</b><small>KM</small></div><div><b>${formatTime(r.seconds)}</b><small>DURAÇÃO</small></div><div><b>${r.calories??estimatedCalories(r.km,r.mode)}</b><small>KCAL</small></div></div><div class="photo-brand ururun-share-brand"><img src="https://i.ibb.co/k2YmYpvJ/URURUN-3-1.png" alt="URURUN" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><strong style="display:none">URURUN</strong></div></div>`;$('downloadPhotoBtn').disabled=false;}
+async function renderComposerPreview(){
+ const run = composerRun;
+ const source = composerSource;
+ if (!run || !source) return;
+
+ const preview = $('photoPreview');
+ const button = $('downloadPhotoBtn');
+ document.querySelectorAll('.photo-choices button').forEach(item => {
+  item.classList.toggle('chosen', item.querySelector('img').src === source);
+ });
+ const photo = new Image();
+ photo.alt = 'Foto da conquista';
+ photo.src = source;
+
+ const overlay = document.createElement('canvas');
+ overlay.width = 1080;
+ overlay.height = 1920;
+ overlay.setAttribute('role', 'img');
+ overlay.setAttribute('aria-label', 'Arte da conquista com distância, duração e calorias');
+ preview.replaceChildren(photo, overlay);
+ drawAchievementOverlay(overlay.getContext('2d'), run, null);
+ button.disabled = false;
+
+ const logo = await loadAchievementLogo();
+ if (preview.contains(overlay) && logo) {
+  const ctx = overlay.getContext('2d');
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  drawAchievementOverlay(ctx, run, logo);
+ }
+}
+
 function loadComposerImage(src){return new Promise((resolve,reject)=>{const img=new Image();if(!src.startsWith('blob:'))img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Não foi possível carregar a imagem.'));img.src=src})}
+let achievementLogoPromise;
+function loadAchievementLogo(){
+ if (!achievementLogoPromise) {
+  achievementLogoPromise = loadComposerImage('https://i.ibb.co/k2YmYpvJ/URURUN-3-1.png').catch(() => null);
+ }
+ return achievementLogoPromise;
+}
+
+function drawAchievementOverlay(ctx, run, logo){
+ const accent = '#FFBA00';
+ const shade = ctx.createLinearGradient(0, 0, 0, 1920);
+ shade.addColorStop(0, 'rgba(0,0,0,.84)');
+ shade.addColorStop(.37, 'rgba(0,0,0,.05)');
+ shade.addColorStop(.58, 'rgba(0,0,0,.12)');
+ shade.addColorStop(1, 'rgba(0,0,0,.92)');
+ ctx.fillStyle = shade;
+ ctx.fillRect(0, 0, 1080, 1920);
+
+ ctx.textBaseline = 'top';
+ if (logo) {
+  const scale = Math.min(285 / logo.width, 84 / logo.height);
+  ctx.drawImage(logo, 66, 66, logo.width * scale, logo.height * scale);
+ } else {
+  ctx.fillStyle = accent;
+  ctx.font = 'italic 900 58px Arial';
+  ctx.fillText('URURUN', 66, 67);
+ }
+
+ ctx.fillStyle = accent;
+ ctx.beginPath();
+ ctx.moveTo(65, 190);
+ ctx.lineTo(650, 190);
+ ctx.lineTo(625, 254);
+ ctx.lineTo(65, 254);
+ ctx.fill();
+ ctx.fillStyle = '#171717';
+ ctx.font = '900 33px Arial';
+ const day = new Date(run.date).toLocaleDateString('pt-BR', {weekday:'long'}).toUpperCase();
+ ctx.fillText(run.mode.toUpperCase() + '  /  ' + day, 86, 205, 520);
+
+ drawRouteOnCanvas(ctx, run.route, 600, 1030, 410, 308, true);
+
+ ctx.fillStyle = accent;
+ ctx.font = '900 34px Arial';
+ ctx.fillText('DISTÂNCIA', 70, 1353);
+ ctx.fillStyle = '#fff';
+ ctx.font = 'italic 900 210px Arial';
+ const distance = Number(run.km).toFixed(2).replace('.', ',');
+ const distanceWidth = Math.min(ctx.measureText(distance).width, 760);
+ ctx.fillText(distance, 56, 1394, 760);
+ ctx.fillStyle = accent;
+ ctx.font = 'italic 900 58px Arial';
+ ctx.fillText('KM', 80 + distanceWidth, 1514);
+
+ ctx.strokeStyle = accent;
+ ctx.lineWidth = 5;
+ ctx.beginPath();
+ ctx.moveTo(68, 1685);
+ ctx.lineTo(1012, 1660);
+ ctx.stroke();
+
+ ctx.fillStyle = '#fff';
+ ctx.font = 'italic 900 82px Arial';
+ ctx.fillText(formatTime(run.seconds), 65, 1715, 480);
+ ctx.textAlign = 'right';
+ ctx.fillText(String(run.calories ?? estimatedCalories(run.km, run.mode)), 1012, 1715, 410);
+ ctx.fillStyle = accent;
+ ctx.font = '900 31px Arial';
+ ctx.fillText('KCAL', 1012, 1818);
+ ctx.textAlign = 'left';
+ ctx.fillText('DURAÇÃO', 69, 1818);
+}
+
 async function createComposerFile(){
- const r=composerRun;if(!r||!composerSource)throw new Error('Escolha uma imagem primeiro.');
- const img=await loadComposerImage(composerSource),canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext('2d');const scale=Math.max(canvas.width/img.width,canvas.height/img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(1080-w)/2,(1920-h)/2,w,h);const shade=ctx.createLinearGradient(0,0,0,1920);shade.addColorStop(0,'rgba(0,0,0,.38)');shade.addColorStop(.46,'rgba(0,0,0,0)');shade.addColorStop(1,'rgba(0,0,0,.85)');ctx.fillStyle=shade;ctx.fillRect(0,0,1080,1920);ctx.fillStyle='#fff';ctx.textBaseline='top';ctx.font='bold 36px Arial';ctx.fillText(r.mode.toUpperCase()+'  •  '+new Date(r.date).toLocaleDateString('pt-BR',{weekday:'long'}).toUpperCase(),65,75);const stats=[{v:Number(r.km).toFixed(2).replace('.',','),k:'KM'},{v:formatTime(r.seconds),k:'DURAÇÃO'},{v:String(r.calories??estimatedCalories(r.km,r.mode)),k:'KCAL'}];stats.forEach((a,i)=>{const x=65+i*350;ctx.font='bold 72px Arial';ctx.fillText(a.v,x,1600);ctx.font='bold 26px Arial';ctx.fillText(a.k,x,1690)});try{const logo=await loadComposerImage('https://i.ibb.co/k2YmYpvJ/URURUN-3-1.png');const ratio=Math.min(330/logo.width,95/logo.height);ctx.drawImage(logo,(canvas.width-logo.width*ratio)/2,1770,logo.width*ratio,logo.height*ratio)}catch(e){ctx.font='bold 60px Arial';ctx.fillStyle='#FFBA00';ctx.textAlign='center';ctx.fillText('URURUN',canvas.width/2,1785);ctx.textAlign='left'}const blob=await new Promise((res,rej)=>{try{canvas.toBlob(b=>b?res(b):rej(new Error('PNG indisponível')),'image/png')}catch(e){rej(e)}});return new File([blob],'ururun-'+r.mode.toLowerCase()+'-'+new Date(r.date).toISOString().slice(0,10)+'.png',{type:'image/png'});
+ const run = composerRun;
+ const source = composerSource;
+ if (!run || !source) throw new Error('Escolha uma imagem primeiro.');
+
+ const [photo, logo] = await Promise.all([loadComposerImage(source), loadAchievementLogo()]);
+ const canvas = document.createElement('canvas');
+ canvas.width = 1080;
+ canvas.height = 1920;
+ const ctx = canvas.getContext('2d');
+ const scale = Math.max(canvas.width / photo.width, canvas.height / photo.height);
+ const width = photo.width * scale;
+ const height = photo.height * scale;
+ ctx.drawImage(photo, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+ drawAchievementOverlay(ctx, run, logo);
+
+ const blob = await new Promise((resolve, reject) => {
+  canvas.toBlob(value => value ? resolve(value) : reject(new Error('PNG indisponível')), 'image/png');
+ });
+ const date = new Date(run.date).toISOString().slice(0, 10);
+ return new File([blob], 'ururun-' + run.mode.toLowerCase() + '-' + date + '.png', {type:'image/png'});
 }
 function saveShareFallback(file,platform){
  const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -152,7 +299,7 @@ const contactConfig={whatsapp:'',about:'',social:''};
 function openSupport(){if(contactConfig.whatsapp){window.open('https://wa.me/'+contactConfig.whatsapp.replace(/\D/g,''),'_blank','noopener')}else openModal('<h2>Suporte</h2><p class="eventdetail">O WhatsApp de suporte ainda não foi configurado. Tente novamente mais tarde.</p><button class="bigbtn" onclick="closeModal()">Entendi</button>')}
 function openExternalSetting(type){const url=contactConfig[type];if(url){window.open(url,'_blank','noopener,noreferrer')}else openModal('<h2>'+ (type==='about'?'Sobre nós':'Redes sociais')+'</h2><p class="eventdetail">O link oficial ainda não foi cadastrado. Configure o endereço no arquivo script.js.</p><button class="bigbtn" onclick="closeModal()">Fechar</button>')}
 function confirmDeleteAccount(){openModal('<h2>Excluir minha conta definitivamente?</h2><p class="eventdetail">Seu perfil e seus dados vinculados à conta serão excluídos, incluindo sessões e lembretes. Esta ação não pode ser desfeita.</p><button class="bigbtn dark" onclick="closeModal()">Cancelar</button><button class="bigbtn danger-button" onclick="deleteLocalAccount()">Excluir minha conta</button>')}
-async function deleteLocalAccount(){const btn=document.querySelector('.danger-button');if(btn){btn.disabled=true;btn.textContent='Excluindo conta...'}try{if(!sessionToken)throw Error('Sessão inválida.');await api({action:'deleteAccount',token:sessionToken});sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem(KEY);localStorage.removeItem('uem_active_user');if(running){clearInterval(timer);if(watchId!==null)navigator.geolocation.clearWatch(watchId);running=false;watchId=null}data={name:'Corredor de Uruçuí',runs:[]};closeModal();showScreen('home');authOpen()}catch(e){alert('Não foi possível excluir sua conta agora. Tente novamente.');if(btn){btn.disabled=false;btn.textContent='Excluir minha conta'}}}
+async function deleteLocalAccount(){const btn=document.querySelector('.danger-button');if(btn){btn.disabled=true;btn.textContent='Excluindo conta...'}try{if(!sessionToken)throw Error('Sessão inválida.');await api({action:'deleteAccount',token:sessionToken});if(routeVoiceUserId)localStorage.removeItem('ururun_voice_'+routeVoiceUserId);loadRouteVoicePreference('');sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem(KEY);localStorage.removeItem('uem_active_user');if(running){clearInterval(timer);if(watchId!==null)navigator.geolocation.clearWatch(watchId);running=false;watchId=null}data={name:'Corredor de Uruçuí',runs:[]};closeModal();showScreen('home');authOpen()}catch(e){alert('Não foi possível excluir sua conta agora. Tente novamente.');if(btn){btn.disabled=false;btn.textContent='Excluir minha conta'}}}
 
 // Banners da comunidade: somente anúncios publicados no Dashboard.
 const leaderboardAds=[];
@@ -308,7 +455,7 @@ function normalizeActivity(r){if(!r||!Number.isFinite(Number(r.km))||!Number.isF
 function mergeActivityLists(server,local){const map=new Map();for(const r of [...(Array.isArray(server)?server:[]),...(Array.isArray(local)?local:[])]){const a=normalizeActivity(r);if(a)map.set(String(a.id),{...(map.get(String(a.id))||{}),...a})}return [...map.values()].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));}
 async function syncAccountActivities(){if(!sessionToken)return;if(activitySyncBusy)return activitySyncBusy;const userId=localStorage.getItem('uem_active_user');if(!userId)return;activitySyncBusy=(async()=>{const backup=JSON.parse(localStorage.getItem(ACTIVITY_BACKUP_PREFIX+userId)||'[]');const remote=await api({action:'getActivities',token:sessionToken});const merged=mergeActivityLists(remote.activities,mergeActivityLists(backup,data.runs));data.runs=merged;localStorage.setItem(ACTIVITY_BACKUP_PREFIX+userId,JSON.stringify(merged));save();render();renderProgressDetails();const updated=await api({action:'saveActivities',token:sessionToken,activities:merged});if(Array.isArray(updated.activities)){data.runs=mergeActivityLists(updated.activities,data.runs);localStorage.setItem(ACTIVITY_BACKUP_PREFIX+userId,JSON.stringify(data.runs));save();render();renderProgressDetails()}return updated})();try{return await activitySyncBusy}finally{activitySyncBusy=null}}
 function loginDone(r,first){const old=localStorage.getItem('uem_active_user');if(old&&old!==r.user.id){data={name:r.user.usuario,runs:[]};save()}if(!old){const b=JSON.parse(localStorage.getItem(ACTIVITY_BACKUP_PREFIX+r.user.id)||'[]');data.runs=mergeActivityLists(b,data.runs);save()}localStorage.setItem('uem_active_user',r.user.id);sessionToken=r.token;localStorage.setItem(SESSION_KEY,sessionToken);localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(r.user));applyAccount(r.user);authClose();if(first){document.getElementById('welcomeName').textContent=r.user.usuario;document.getElementById('welcomeOverlay').hidden=false}refreshCityContent();syncReminderFromServer().catch(console.warn);syncAccountActivities().then(()=>syncDailyPerformance()).then(loadCommunityRanking).catch(console.warn)}
-function applyAccount(u){if(!u||!u.usuario)return;localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(u));data.name=u.usuario;data.weight=Number(u.peso)||70;if(u.altura!==undefined&&u.altura!==null)data.height=u.altura===''?null:Number(u.altura);if(u.dataNascimento!==undefined)data.birth=String(u.dataNascimento||'').slice(0,10);data.age=u.idade;data.sex=u.sexo;data.profilePhoto=u.foto||'';data.localityCity=data.localityCity||u.cidade||'';data.localityState=data.localityState||u.uf||'';if(!data.locality&&u.cidade)data.locality=u.cidade;save();render()}
+function applyAccount(u){if(!u||!u.usuario)return;loadRouteVoicePreference(String(u.id||''));localStorage.setItem(ACCOUNT_CACHE_KEY,JSON.stringify(u));data.name=u.usuario;data.weight=Number(u.peso)||70;if(u.altura!==undefined&&u.altura!==null)data.height=u.altura===''?null:Number(u.altura);if(u.dataNascimento!==undefined)data.birth=String(u.dataNascimento||'').slice(0,10);data.age=u.idade;data.sex=u.sexo;data.profilePhoto=u.foto||'';data.localityCity=data.localityCity||u.cidade||'';data.localityState=data.localityState||u.uf||'';if(!data.locality&&u.cidade)data.locality=u.cidade;save();render()}
 async function checkSession(){
   if(!sessionToken){authOpen();return}
   let cached=null;
@@ -327,7 +474,7 @@ async function checkSession(){
     else console.warn('Sem conexão com o servidor. Exibindo perfil salvo neste dispositivo:',message);
   }
 }
-async function logoutAccount(){if(window.logoutInProgress)return;window.logoutInProgress=true;flashBusy('Saindo da sua conta...');try{if(sessionToken)await api({action:'logout',token:sessionToken})}catch(e){console.warn('Encerrando sessão localmente',e)}finally{sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem('uem_active_user');data={name:'Corredor de Uruçuí',runs:[]};localStorage.removeItem(KEY);closeModal();render();flashBusyEnd();window.logoutInProgress=false;authOpen()}}
+async function logoutAccount(){if(window.logoutInProgress)return;window.logoutInProgress=true;flashBusy('Saindo da sua conta...');try{if(sessionToken)await api({action:'logout',token:sessionToken})}catch(e){console.warn('Encerrando sessão localmente',e)}finally{sessionToken='';localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACCOUNT_CACHE_KEY);localStorage.removeItem('uem_active_user');loadRouteVoicePreference('');data={name:'Corredor de Uruçuí',runs:[]};localStorage.removeItem(KEY);closeModal();render();flashBusyEnd();window.logoutInProgress=false;authOpen()}}
 // Conteúdo publicado pelo painel: recarrega automaticamente sem atualizar a página.
 const UF_NOMES={'acre':'AC','alagoas':'AL','amapa':'AP','amazonas':'AM','bahia':'BA','ceara':'CE','distrito federal':'DF','espirito santo':'ES','goias':'GO','maranhao':'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG','para':'PA','paraiba':'PB','parana':'PR','pernambuco':'PE','piaui':'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS','rondonia':'RO','roraima':'RR','santa catarina':'SC','sao paulo':'SP','sergipe':'SE','tocantins':'TO'};
 function ufNormalizada(uf){const v=String(uf||'').trim();if(v.length===2)return v.toUpperCase();const k=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return UF_NOMES[k]||v}
@@ -629,3 +776,6 @@ async function inviteFriend(){const text=ururunInviteMessage();try{if(navigator.
 async function copyInvite(){const text=ururunInviteMessage();try{await navigator.clipboard.writeText(text);alert('Convite copiado! Agora é só enviar para seu amigo.')}catch(e){openModal('<h2>Convide um amigo</h2><p class="small">Copie esta mensagem e envie para sua galera:</p><textarea class="field" rows="6" readonly id="inviteText"></textarea><button class="bigbtn" onclick="closeModal()">Fechar</button>');$('inviteText').value=text;$('inviteText').focus();$('inviteText').select()}}
 // Carrega as vozes quando o navegador as disponibiliza.
 if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.addEventListener?.('voiceschanged',chooseUrurunVoice)}
+
+// Impede o zoom da página por gesto em versões do Safari que ignoram o viewport.
+document.addEventListener('gesturestart', event => event.preventDefault(), {passive:false});
