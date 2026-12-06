@@ -909,3 +909,33 @@ html, body {
 .connection-dialog h2 { margin: 0 0 10px; }
 .connection-dialog p { margin: 0 0 14px; }
 .connection-dialog form { margin-top: 10px; text-align: center; }
+
+
+.refresh-app-button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff3ce;
+  color: #332500;
+}
+.refresh-app-button:disabled { opacity: .55; }
+.refresh-app-status {
+  position: fixed;
+  z-index: 1999;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #171717;
+  color: #fff;
+  font-size: 14px;
+  pointer-events: none;
+}

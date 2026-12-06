@@ -1165,3 +1165,41 @@ $('retryConnection').addEventListener('click',async()=>{
 });
 connectionDialog.addEventListener('close',()=>{$('connectionFeedback').hidden=true});
 checkInternetConnection();
+
+
+let refreshAppStatusTimer;
+function showRefreshAppStatus(message){
+ const status=$('refreshAppStatus');
+ clearTimeout(refreshAppStatusTimer);
+ status.hidden=false;
+ status.textContent=message;
+ refreshAppStatusTimer=setTimeout(()=>{status.hidden=true},4500);
+}
+
+$('refreshApp').addEventListener('click',async event=>{
+ const button=event.currentTarget;
+ if(running||starting){
+  showRefreshAppStatus('Finalize o treino antes de atualizar o aplicativo.');
+  return;
+ }
+ button.disabled=true;
+ showRefreshAppStatus('Verificando conexão…');
+ try{
+  const available=await checkInternetConnection();
+  if(available===false){
+   $('refreshAppStatus').hidden=true;
+   showConnectionDialog();
+   return;
+  }
+  if(running||starting){
+   showRefreshAppStatus('Finalize o treino antes de atualizar o aplicativo.');
+   return;
+  }
+  showRefreshAppStatus('Atualizando aplicativo…');
+  const url=new URL(location.href);
+  url.searchParams.set('ururun_reload',Date.now());
+  location.replace(url.href);
+ }finally{
+  button.disabled=false;
+ }
+});
